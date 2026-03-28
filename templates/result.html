@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>分析结果 - 病历模板债务量化器</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- 头部 -->
+    <header class="header">
+      <div class="container">
+        <a href="/" class="logo">
+          <span class="logo-icon">TM</span>
+          <span>病历模板债务量化器</span>
+        </a>
+        <nav class="nav">
+          <a href="/">返回首页</a>
+          <a href="/docs">API 文档</a>
+        </nav>
+      </div>
+    </header>
+
+    <!-- 主内容 -->
+    <main class="main-content">
+      <div class="container">
+        <div class="result-header" style="margin-bottom: 24px;">
+          <div>
+            <h1 class="page-title">分析结果</h1>
+            <p class="page-subtitle" id="record-info">病历号: - | 科室: - | 医生: -</p>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-secondary" onclick="window.print()">🖨️ 打印</button>
+            <button class="btn btn-secondary" onclick="exportResult()">📥 导出 JSON</button>
+            <a href="/" class="btn btn-primary">← 新建分析</a>
+          </div>
+        </div>
+
+        <!-- 评分卡片 -->
+        <div class="score-cards">
+          <div class="score-card">
+            <div class="score-value" id="debt-score">-</div>
+            <div class="score-label">模板债务指数</div>
+            <div class="score-bar">
+              <div class="score-bar-fill" id="debt-score-bar" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="score-card">
+            <div class="score-value" id="debt-level">-</div>
+            <div class="score-label">债务等级</div>
+          </div>
+          <div class="score-card">
+            <div class="score-value" id="department">-</div>
+            <div class="score-label">科室</div>
+          </div>
+          <div class="score-card">
+            <div class="score-value" id="doctor">-</div>
+            <div class="score-label">医生</div>
+          </div>
+        </div>
+
+        <!-- 维度详情 -->
+        <div class="dimensions-grid" style="margin-top: 24px;">
+          <div class="dimension-card">
+            <div class="dimension-header">
+              <span class="dimension-name">模板覆盖率 (TCR)</span>
+              <span class="dimension-value" id="tcr-value">-</span>
+            </div>
+            <div class="dimension-bar">
+              <div class="dimension-bar-fill" id="tcr-bar" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="dimension-card">
+            <div class="dimension-header">
+              <span class="dimension-name">时间异常得分</span>
+              <span class="dimension-value" id="temporal-value">-</span>
+            </div>
+            <div class="dimension-bar">
+              <div class="dimension-bar-fill" id="temporal-bar" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="dimension-card">
+            <div class="dimension-header">
+              <span class="dimension-name">完整性倒挂得分</span>
+              <span class="dimension-value" id="completeness-value">-</span>
+            </div>
+            <div class="dimension-bar">
+              <div class="dimension-bar-fill" id="completeness-bar" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="dimension-card">
+            <div class="dimension-header">
+              <span class="dimension-name">N-gram 模板密度</span>
+              <span class="dimension-value" id="ngram-value">-</span>
+            </div>
+            <div class="dimension-bar">
+              <div class="dimension-bar-fill" id="ngram-bar" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 问题和建议 -->
+        <div class="issues-recommendations" style="margin-top: 24px;">
+          <div class="card">
+            <h3 class="card-title">⚠️ 主要问题</h3>
+            <ul class="issues-list" id="issues-list">
+              <li>加载中...</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3 class="card-title">💡 改进建议</h3>
+            <ul class="recommendations-list" id="recommendations-list">
+              <li>加载中...</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 反事实病历 -->
+        <div class="card" style="margin-top: 24px;">
+          <h3 class="card-title">✨ 去模板化反事实病历</h3>
+          <div id="counterfactual-section">
+            <p style="color: var(--text-secondary); margin-bottom: 16px;">
+              点击下方按钮，使用 AI 生成去模板化版本的病历示例。
+            </p>
+            <div class="api-key-section" style="max-width: 500px;">
+              <div class="form-group">
+                <label for="result-api-key">API Key（可选）</label>
+                <input type="text" id="result-api-key" placeholder="sk-..." autocomplete="off">
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div class="form-group">
+                  <label for="result-model">模型</label>
+                  <select id="result-model">
+                    <option value="gpt-4o-mini">GPT-4o Mini</option>
+                    <option value="gpt-4o">GPT-4o</option>
+                    <option value="claude-3-5-sonnet">Claude 3.5 Sonnet</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="result-api-type">API 类型</label>
+                  <select id="result-api-type">
+                    <option value="openai">OpenAI</option>
+                    <option value="anthropic">Anthropic</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <button class="btn btn-success" id="generate-counterfactual-btn" onclick="generateCounterfactual()">
+              <span>✨</span> 生成反事实病历
+            </button>
+
+            <div id="counterfactual-result" class="counterfactual-compare" style="margin-top: 24px; display: none;">
+              <!-- 动态填充 -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 原始病历 -->
+        <div class="card" style="margin-top: 24px;">
+          <h3 class="card-title">📄 原始病历内容</h3>
+          <div id="original-emr" class="compare-text" style="max-height: 300px; overflow-y: auto;">
+            加载中...
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 页脚 -->
+    <footer class="footer">
+      <div class="container">
+        <p>EMR Template Debt Analyzer | 病历模板债务量化器 | 仅供辅助参考</p>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 加载状态 -->
+  <div class="loading-overlay" style="display: none;">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">处理中...</div>
+  </div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    // 全局状态
+    let currentResult = null;
+    let currentRecord = null;
+
+    // 获取URL参数
+    function getQueryParam(name) {
+      const params = new URLSearchParams(window.location.search);
+      return params.get(name);
+    }
+
+    // 获取债务等级
+    function getDebtLevel(score) {
+      if (score >= 60) return '高';
+      if (score >= 40) return '中';
+      if (score >= 20) return '低';
+      return '正常';
+    }
+
+    // 获取债务等级CSS类
+    function getDebtLevelClass(score) {
+      if (score >= 60) return 'high';
+      if (score >= 40) return 'medium';
+      if (score >= 20) return 'low';
+      return 'normal';
+    }
+
+    // 显示加载状态
+    function showLoading(text = '处理中...') {
+      const overlay = document.querySelector('.loading-overlay');
+      overlay.style.display = 'flex';
+      overlay.querySelector('.loading-text').textContent = text;
+    }
+
+    // 隐藏加载状态
+    function hideLoading() {
+      document.querySelector('.loading-overlay').style.display = 'none';
+    }
+
+    // 显示错误
+    function showError(message) {
+      alert(message);
+    }
+
+    // 渲染分析结果
+    function renderResult(result) {
+      currentResult = result;
+
+      // 基本信息
+      document.getElementById('record-info').textContent =
+        `病历号: ${result.record_id || '-'} | 科室: ${result.department || '-'} | 医生: ${result.doctor || '-'}`;
+
+      // 评分卡片
+      const levelClass = getDebtLevelClass(result.debt_score);
+      const debtLevel = getDebtLevel(result.debt_score);
+
+      document.getElementById('debt-score').textContent = result.debt_score?.toFixed(1) || '-';
+      document.getElementById('debt-score').className = `score-value ${levelClass}`;
+      document.getElementById('debt-score-bar').style.width = `${result.debt_score || 0}%`;
+      document.getElementById('debt-score-bar').className = `score-bar-fill ${levelClass}`;
+
+      document.getElementById('debt-level').textContent = debtLevel;
+      document.getElementById('debt-level').className = `score-value ${levelClass}`;
+      document.getElementById('department').textContent = result.department || '-';
+      document.getElementById('doctor').textContent = result.doctor || '-';
+
+      // 维度详情
+      const dims = result.dimensions || {};
+
+      const tcr = dims.tcr || 0;
+      const tcrClass = getDebtLevelClass(tcr / 100 * 100);
+      document.getElementById('tcr-value').textContent = `${tcr.toFixed(1)}%`;
+      document.getElementById('tcr-value').className = `dimension-value ${tcrClass}`;
+      document.getElementById('tcr-bar').style.width = `${tcr}%`;
+      document.getElementById('tcr-bar').className = `dimension-bar-fill ${tcrClass}`;
+
+      const temporal = dims.temporal || 0;
+      const temporalClass = getDebtLevelClass(temporal);
+      document.getElementById('temporal-value').textContent = temporal.toFixed(1);
+      document.getElementById('temporal-value').className = `dimension-value ${temporalClass}`;
+      document.getElementById('temporal-bar').style.width = `${temporal}%`;
+      document.getElementById('temporal-bar').className = `dimension-bar-fill ${temporalClass}`;
+
+      const completeness = dims.completeness_inversion || 0;
+      const completenessClass = getDebtLevelClass(completeness);
+      document.getElementById('completeness-value').textContent = completeness.toFixed(1);
+      document.getElementById('completeness-value').className = `dimension-value ${completenessClass}`;
+      document.getElementById('completeness-bar').style.width = `${completeness}%`;
+      document.getElementById('completeness-bar').className = `dimension-bar-fill ${completenessClass}`;
+
+      const ngram = dims.ngram_density || 0;
+      const ngramClass = getDebtLevelClass(ngram);
+      document.getElementById('ngram-value').textContent = `${ngram.toFixed(1)}%`;
+      document.getElementById('ngram-value').className = `dimension-value ${ngramClass}`;
+      document.getElementById('ngram-bar').style.width = `${ngram}%`;
+      document.getElementById('ngram-bar').className = `dimension-bar-fill ${ngramClass}`;
+
+      // 问题列表
+      const issuesList = document.getElementById('issues-list');
+      if (result.main_issues && result.main_issues.length > 0) {
+        issuesList.innerHTML = result.main_issues.map(issue => `<li>${issue}</li>`).join('');
+      } else {
+        issuesList.innerHTML = '<li>未发现明显问题</li>';
+      }
+
+      // 建议列表
+      const recList = document.getElementById('recommendations-list');
+      if (result.recommendations && result.recommendations.length > 0) {
+        recList.innerHTML = result.recommendations.map(rec => `<li>${rec}</li>`).join('');
+      } else {
+        recList.innerHTML = '<li>继续保持良好习惯</li>';
+      }
+    }
+
+    // 生成反事实病历
+    async function generateCounterfactual() {
+      if (!currentRecord) {
+        showError('无可用病历数据');
+        return;
+      }
+
+      const apiKey = document.getElementById('result-api-key').value || null;
+      const model = document.getElementById('result-model').value;
+      const apiType = document.getElementById('result-api-type').value;
+
+      showLoading('正在生成去模板化病历...');
+
+      try {
+        const payload = { record: currentRecord, model, api_type: apiType };
+        if (apiKey) payload.api_key = apiKey;
+
+        const resp = await fetch('/counterfactual', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({ detail: '生成失败' }));
+          throw new Error(err.detail || '生成失败');
+        }
+
+        const result = await resp.json();
+        hideLoading();
+
+        // 显示对比结果
+        const container = document.getElementById('counterfactual-result');
+        container.style.display = 'grid';
+        container.innerHTML = `
+          <div class="compare-card original">
+            <h4>📄 原始病历</h4>
+            <div class="compare-text">${JSON.stringify(currentRecord.sections || {}, null, 2)}</div>
+          </div>
+          <div class="compare-card counterfactual">
+            <h4>✨ 去模板化版本</h4>
+            <div class="compare-text">${result.counterfactual_text}</div>
+          </div>
+        `;
+
+        if (result.detected_template_phrases?.length > 0) {
+          container.innerHTML += `
+            <div style="grid-column: 1 / -1; background: var(--bg-card); border-radius: 8px; padding: 20px;">
+              <h4 style="margin-bottom: 12px;">检测到的模板短语</h4>
+              <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                ${result.detected_template_phrases.map(p => `
+                  <span style="background: #fce8e6; color: #c5221f; padding: 4px 12px; border-radius: 16px; font-size: 13px;">${p}</span>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+      } catch (e) {
+        hideLoading();
+        showError(e.message);
+      }
+    }
+
+    // 导出结果
+    function exportResult() {
+      if (!currentResult) {
+        alert('暂无结果可导出');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(currentResult, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `analysis_${currentResult.record_id || 'result'}_${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // 页面加载
+    document.addEventListener('DOMContentLoaded', async () => {
+      const resultId = getQueryParam('id');
+      const rawData = getQueryParam('data');
+
+      if (rawData) {
+        try {
+          // 从URL参数解析数据
+          const data = JSON.parse(decodeURIComponent(rawData));
+          currentRecord = data.record || data;
+          renderResult(data);
+        } catch (e) {
+          showError('数据解析失败');
+        }
+      } else if (resultId) {
+        // TODO: 从API获取结果
+        showError('不支持的结果ID查询');
+      } else {
+        // 无数据，跳转回首页
+        window.location.href = '/';
+      }
+    });
+  </script>
+</body>
+</html>

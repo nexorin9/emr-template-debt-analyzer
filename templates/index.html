@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>病历模板债务量化器 - EMR Template Debt Analyzer</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- 头部 -->
+    <header class="header">
+      <div class="container">
+        <a href="/" class="logo">
+          <span class="logo-icon">TM</span>
+          <span>病历模板债务量化器</span>
+        </a>
+        <nav class="nav">
+          <a href="#analyze">病历分析</a>
+          <a href="#ranking">科室排行</a>
+          <a href="#about">关于</a>
+        </nav>
+      </div>
+    </header>
+
+    <!-- 主内容 -->
+    <main class="main-content">
+      <div class="container">
+        <!-- 页面标题 -->
+        <div class="section">
+          <h1 class="page-title">病历模板债务量化器</h1>
+          <p class="page-subtitle">量化电子病历中预填充模板内容对真实临床信息的「稀释效应」</p>
+        </div>
+
+        <!-- 功能标签页 -->
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="analyze-tab">病历分析</button>
+          <button class="tab-btn" data-tab="ranking-tab">科室排行榜</button>
+          <button class="tab-btn" data-tab="dashboard-tab">可视化仪表盘</button>
+          <button class="tab-btn" data-tab="about-tab">使用说明</button>
+        </div>
+
+        <!-- 标签内容 -->
+        <div id="analyze-tab" class="tab-content active">
+          <div class="input-section">
+            <!-- 病历输入 -->
+            <div class="input-card">
+              <h3>📝 病历输入</h3>
+
+              <!-- API Key 配置 -->
+              <div class="api-key-section">
+                <div class="form-group">
+                  <label for="api-key">LLM API Key（可选，用于反事实生成）</label>
+                  <input type="text" id="api-key" placeholder="sk-..." autocomplete="off">
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                  <div class="form-group">
+                    <label for="model-select">模型</label>
+                    <select id="model-select">
+                      <option value="gpt-4o-mini">GPT-4o Mini</option>
+                      <option value="gpt-4o">GPT-4o</option>
+                      <option value="gpt-3.5-turbo">GPT-3.5 Turbo</option>
+                      <option value="claude-3-5-sonnet">Claude 3.5 Sonnet</option>
+                      <option value="claude-3-opus">Claude 3 Opus</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="api-type">API 类型</label>
+                    <select id="api-type">
+                      <option value="openai">OpenAI</option>
+                      <option value="anthropic">Anthropic</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 输入方式切换 -->
+              <div class="form-group">
+                <label>输入方式</label>
+                <div class="btn-group" style="margin-top: 8px;">
+                  <button class="btn btn-secondary" id="show-text-btn" onclick="toggleInputMode('text')">文本输入</button>
+                  <button class="btn btn-secondary" id="show-file-btn" onclick="toggleInputMode('file')">文件上传</button>
+                </div>
+              </div>
+
+              <!-- 文本输入区 -->
+              <div id="text-input-section">
+                <div class="form-group">
+                  <label for="emr-text">病历内容（按章节组织）</label>
+                  <textarea id="emr-text" class="emr-textarea" placeholder="主诉：患者因腹痛入院...
+
+现病史：患者1月前无明显诱因出现上腹部隐痛...
+
+体格检查：T36.5℃ P78次/分..."></textarea>
+                </div>
+              </div>
+
+              <!-- 文件上传区 -->
+              <div id="file-input-section" class="hidden">
+                <div class="form-group">
+                  <label>上传病历 JSON 文件</label>
+                  <div class="file-upload">
+                    <input type="file" id="emr-file" accept=".json">
+                    <div class="file-upload-label">
+                      <span>📁</span>
+                      <span id="file-status">点击或拖拽上传文件</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="btn-group">
+                <button class="btn btn-primary" id="analyze-btn">
+                  <span>🔍</span> 分析病历
+                </button>
+                <button class="btn btn-success" id="counterfactual-btn">
+                  <span>✨</span> 生成反事实病历
+                </button>
+              </div>
+            </div>
+
+            <!-- 快速统计 -->
+            <div class="input-card">
+              <h3>📊 快速统计</h3>
+              <div class="quick-stats" style="margin-bottom: 24px;">
+                <div class="stat-item">
+                  <span class="stat-value" id="total-records">-</span>
+                  <span class="stat-label">病历总数</span>
+                </div>
+                <div class="stat-item">
+                  <span class="stat-value" id="total-depts">-</span>
+                  <span class="stat-label">科室数量</span>
+                </div>
+              </div>
+
+              <h4 style="font-size: 14px; margin-bottom: 12px; color: var(--text-secondary);">债务等级分布</h4>
+              <div id="debt-distribution" class="empty-state">
+                <div class="empty-state-icon">📈</div>
+                <div class="empty-state-text">运行分析后显示分布</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 结果展示区 -->
+          <div id="result-section" class="result-section hidden">
+            <div class="result-header">
+              <h2>分析结果</h2>
+              <button class="btn btn-secondary" onclick="exportResult()">📥 导出结果</button>
+            </div>
+            <div id="result-container">
+              <!-- 动态填充 -->
+            </div>
+          </div>
+
+          <!-- 反事实对比区 -->
+          <div id="counterfactual-section" class="result-section hidden">
+            <div class="result-header">
+              <h2>去模板化反事实病历</h2>
+            </div>
+            <div id="counterfactual-container">
+              <!-- 动态填充 -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 科室排行榜标签 -->
+        <div id="ranking-tab" class="tab-content">
+          <div class="card">
+            <h3 class="card-title">🏥 科室债务排行榜</h3>
+            <table class="ranking-table">
+              <thead>
+                <tr>
+                  <th>排名</th>
+                  <th>科室</th>
+                  <th>病历数</th>
+                  <th>平均债务指数</th>
+                  <th>模板覆盖率</th>
+                  <th>时间异常得分</th>
+                </tr>
+              </thead>
+              <tbody id="dept-ranking-body">
+                <tr>
+                  <td colspan="6" class="text-center" style="padding: 48px;">
+                    <div class="empty-state-icon">📊</div>
+                    <div>加载中...</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 图表区 -->
+          <div class="chart-container">
+            <h4 class="chart-title">科室债务指数对比</h4>
+            <div id="deptRankingChart"></div>
+          </div>
+        </div>
+
+        <!-- 可视化仪表盘标签 -->
+        <div id="dashboard-tab" class="tab-content">
+          <div class="dashboard-container">
+            <!-- 趋势图 -->
+            <div class="card dashboard-card">
+              <h3 class="card-title">📈 债务指数趋势图</h3>
+              <p class="card-subtitle">各科室病历债务指数随时间变化趋势</p>
+              <div id="trendChart" class="echarts-container"></div>
+            </div>
+
+            <!-- 热力图 -->
+            <div class="card dashboard-card">
+              <h3 class="card-title">🗓️ 科室债务热力图</h3>
+              <p class="card-subtitle">各科室各病历的债务指数分布矩阵</p>
+              <div id="heatmapChart" class="echarts-container"></div>
+            </div>
+
+            <!-- 散点图 -->
+            <div class="card dashboard-card">
+              <h3 class="card-title">🎯 TCR vs 时间异常散点图</h3>
+              <p class="card-subtitle">医生维度的模板覆盖率与时间异常得分分布</p>
+              <div id="scatterChart" class="echarts-container"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 使用说明标签 -->
+        <div id="about-tab" class="tab-content">
+          <div class="card">
+            <h3 class="card-title">使用说明</h3>
+
+            <div style="line-height: 1.8; color: var(--text-secondary);">
+              <h4 style="color: var(--text-primary); margin-top: 24px; margin-bottom: 12px;">什么是「模板债务」？</h4>
+              <p style="margin-bottom: 16px;">
+                电子病历系统中存在大量预填充的模板内容，这些模板虽然提高了书写效率，但也会「稀释」真实临床信息的占比。
+                「模板债务」是指病历中模板内容对真实临床信息的稀释程度，债务越高说明病历越依赖模板填充。
+              </p>
+
+              <h4 style="color: var(--text-primary); margin-top: 24px; margin-bottom: 12px;">如何计算？</h4>
+              <p style="margin-bottom: 8px;">模板债务指数（0-100）由以下四个维度加权计算：</p>
+              <ul style="margin-left: 24px; margin-bottom: 16px;">
+                <li><strong>N-gram 模板覆盖率 (TCR)</strong>：模板短语在全文中的占比</li>
+                <li><strong>时间分布异常度</strong>：章节书写时间的集中程度（疑似后补/倒填）</li>
+                <li><strong>章节完整性倒挂度</strong>：模板章节与自述章节的完整性差异</li>
+                <li><strong>医学术语密度</strong>：真实临床术语与模板术语的比例</li>
+              </ul>
+
+              <h4 style="color: var(--text-primary); margin-top: 24px; margin-bottom: 12px;">如何使用？</h4>
+              <ol style="margin-left: 24px; margin-bottom: 16px;">
+                <li>在「病历分析」标签页输入或上传病历内容</li>
+                <li>点击「分析病历」获取债务评分和详细报告</li>
+                <li>如有 API Key，可点击「生成反事实病历」查看去模板化版本</li>
+                <li>在「科室排行榜」查看各科室的债务排名</li>
+              </ol>
+
+              <h4 style="color: var(--text-primary); margin-top: 24px; margin-bottom: 12px;">注意事项</h4>
+              <ul style="margin-left: 24px; margin-bottom: 16px;">
+                <li>本工具仅供辅助参考，最终判断应由人工复核做出</li>
+                <li>生成的「反事实病历」仅作为示例，不能用于实际临床</li>
+                <li>建议结合科室实际情况调整评分权重</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 页脚 -->
+    <footer class="footer">
+      <div class="container">
+        <p>EMR Template Debt Analyzer | 病历模板债务量化器 | 仅供辅助参考</p>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 加载状态 -->
+  <div class="loading-overlay" style="display: none;">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">处理中...</div>
+  </div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    // 切换输入模式
+    function toggleInputMode(mode) {
+      const textSection = document.getElementById('text-input-section');
+      const fileSection = document.getElementById('file-input-section');
+      const textBtn = document.getElementById('show-text-btn');
+      const fileBtn = document.getElementById('show-file-btn');
+
+      if (mode === 'text') {
+        textSection.classList.remove('hidden');
+        fileSection.classList.add('hidden');
+        textBtn.classList.remove('btn-secondary');
+        textBtn.classList.add('btn-primary');
+        fileBtn.classList.remove('btn-primary');
+        fileBtn.classList.add('btn-secondary');
+      } else {
+        textSection.classList.add('hidden');
+        fileSection.classList.remove('hidden');
+        fileBtn.classList.remove('btn-secondary');
+        fileBtn.classList.add('btn-primary');
+        textBtn.classList.remove('btn-primary');
+        textBtn.classList.add('btn-secondary');
+      }
+    }
+
+    // 导出结果
+    function exportResult() {
+      if (!window.EMRAnalyzer?.state?.currentResult) {
+        alert('暂无结果可导出');
+        return;
+      }
+      const result = window.EMRAnalyzer.state.currentResult;
+      const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `analysis_${result.record_id || 'result'}_${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // 页面加载后更新统计数据
+    document.addEventListener('DOMContentLoaded', async () => {
+      try {
+        const resp = await fetch('/dept-ranking');
+        if (resp.ok) {
+          const data = await resp.json();
+          document.getElementById('total-records').textContent = data.total_records || 0;
+          document.getElementById('total-depts').textContent = data.ranking?.length || 0;
+
+          // 渲染债务分布
+          if (data.ranking?.length > 0) {
+            const high = data.ranking.filter(d => d.avg_debt_score >= 60).length;
+            const medium = data.ranking.filter(d => d.avg_debt_score >= 40 && d.avg_debt_score < 60).length;
+            const low = data.ranking.filter(d => d.avg_debt_score < 40).length;
+
+            document.getElementById('debt-distribution').innerHTML = `
+              <div style="display: flex; justify-content: space-around; text-align: center;">
+                <div>
+                  <div style="font-size: 24px; font-weight: 600; color: var(--danger);">${high}</div>
+                  <div style="font-size: 12px; color: var(--text-secondary);">高债务科室</div>
+                </div>
+                <div>
+                  <div style="font-size: 24px; font-weight: 600; color: var(--warning);">${medium}</div>
+                  <div style="font-size: 12px; color: var(--text-secondary);">中债务科室</div>
+                </div>
+                <div>
+                  <div style="font-size: 24px; font-weight: 600; color: var(--secondary);">${low}</div>
+                  <div style="font-size: 12px; color: var(--text-secondary);">低债务科室</div>
+                </div>
+              </div>
+            `;
+          }
+        }
+      } catch (e) {
+        console.error('加载统计数据失败:', e);
+      }
+    });
+  </script>
+</body>
+</html>

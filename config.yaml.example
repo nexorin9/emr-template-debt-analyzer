@@ -1,0 +1,93 @@
+# 病历模板债务量化器 - 配置文件示例
+# 复制此文件为 config.yaml 并根据需要修改
+
+# N-gram 配置
+ngram:
+  # N-gram 范围（最小值和最大值）
+  n_range_min: 2
+  n_range_max: 5
+  # 模板检测阈值（出现频率超过此值视为模板候选）
+  template_threshold: 0.7
+  # 最小模板出现次数
+  min_template_count: 5
+
+# 时间异常分析配置
+temporal:
+  # 集中填写检测阈值（分钟）- 章节间时间差小于此值视为集中填写
+  concentration_threshold_minutes: 5.0
+  # 章节间时间差阈值（分钟）
+  gap_threshold_minutes: 30.0
+
+# 章节完整性配置
+completeness:
+  # 自述型章节完整性阈值（低于此值视为不完整）
+  narrative_threshold: 30.0
+  # 模板型章节完整性阈值（高于此值视为模板章节）
+  template_threshold: 80.0
+
+# 评分权重配置
+# 各维度权重之和应为 1.0
+scoring_weights:
+  # N-gram 模板覆盖率（TCR）权重
+  tcr: 0.25
+  # 时间异常权重
+  temporal: 0.25
+  # 章节完整性倒挂权重
+  completeness: 0.20
+  # N-gram 模板短语数量权重
+  ngram: 0.10
+  # 医学术语分析权重
+  medical_term: 0.20
+
+# LLM 配置
+llm:
+  # API 类型：openai 或 anthropic
+  api_type: openai
+  # 模型名称
+  # OpenAI: gpt-4o-mini, gpt-4o, gpt-3.5-turbo 等
+  # Anthropic: claude-3-5-sonnet-latest, claude-3-opus-latest 等
+  model: gpt-4o-mini
+  # 最大生成 token 数
+  max_tokens: 4096
+  # 生成温度（0-1，越低越确定）
+  temperature: 0.3
+  # API 调用间隔（秒），用于避免限流
+  rate_limit_delay: 1.0
+  # 无 API 时是否使用降级策略（基于规则生成）
+  use_fallback: true
+  # OpenAI 兼容接口 Base URL（可选，用于代理或第三方接口）
+  base_url: null
+
+# 数据目录配置
+data:
+  # 默认病历数据目录
+  default_data_dir: data
+  # 默认输出目录
+  default_output_dir: output
+  # 分析结果缓存目录
+  cache_dir: output/analysis_cache
+  # 缓存过期天数
+  cache_expire_days: 7
+
+# 预处理器配置
+preprocessor:
+  # 停用词表路径（可选，null 使用内置停用词）
+  stopwords_path: null
+  # 自定义词典路径（可选，用于添加医学术语）
+  custom_dict_path: null
+
+# 日志配置
+logging:
+  # 日志级别：DEBUG, INFO, WARNING, ERROR, CRITICAL
+  level: INFO
+  # 日志格式
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+# Web API 配置
+web_api:
+  # 服务主机地址
+  host: 0.0.0.0
+  # 服务端口
+  port: 8000
+  # 是否启用热重载（开发环境）
+  reload: false

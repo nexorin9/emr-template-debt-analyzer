@@ -1,0 +1,78 @@
+version: '3.8'
+
+services:
+  web:
+    build: .
+    container_name: emr-template-debt-analyzer
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PORT=8000
+      # LLM API 配置（可选，如不配置则使用降级策略）
+      # - OPENAI_API_KEY=your-api-key-here
+      # - ANTHROPIC_API_KEY=your-api-key-here
+      # - LLM_PROVIDER=openai  # 或 anthropic
+    volumes:
+      # 挂载数据目录
+      - ./data:/app/data:ro
+      # 挂载输出目录
+      - ./output:/app/output
+      # 挂载配置文件
+      - ./config.yaml.example:/app/config.yaml:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - emr-network
+
+  # 可选：Mock LLM 服务（用于测试/演示）
+  mock-llm:
+    image: python:3.11-slim
+    container_name: emr-mock-llm
+    command: >
+      python -c "
+      from http.server import HTTPServer, BaseHTTPRequestHandler
+      import json
+      import random
+
+      class MockLLMHandler(BaseHTTPRequestHandler):
+          def do_post(self):
+              content_length = int(self.headers.get('Content-Length', 0))
+              body = self.rfile.read(content_length).decode('utf-8')
+              # 简单模拟LLM响应
+              response = {
+                  'choices': [{
+                      'message': {
+                          'role': 'assistant',
+                          'content': '【去模板化建议】\n\n以下为原病历中的模板填充内容建议修改：\n\n1. 现病史中的「患者一般情况可」建议具体描述\n2. 查体部分的模板化描述建议补充具体数值\n3. 诊疗计划建议结合患者具体情况个性化描述\n\n---去模板化示例病历---\n' + '这是一个去模板化的病历示例。'[max(0, len(body)//10):] + '...'
+                      }
+                  }]
+              }
+              self.send_response(200)
+              self.send_header('Content-Type', 'application/json')
+              self.end_headers()
+              self.wfile.write(json.dumps(response).encode())
+
+          def log_message(self, format, *args):
+              pass
+
+      server = HTTPServer(('0.0.0.0', 5000), MockLLMHandler)
+      print('Mock LLM server running on port 5000')
+      server.serve_forever()
+      "
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+    networks:
+      - emr-network
+    profiles:
+      - mock  # 使用 docker-compose --profile mock 启动
+
+networks:
+  emr-network:
+    driver: bridge
